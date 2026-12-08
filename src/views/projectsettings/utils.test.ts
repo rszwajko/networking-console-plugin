@@ -14,7 +14,12 @@ import {
   METADATA_ANNOTATIONS_PATH,
 } from './constants';
 import { ProjectNetworkSettingsFormState } from './types';
-import { buildProjectNetworkSettingsPatches, getDesiredAnnotations, patchSafeKey } from './utils';
+import {
+  buildProjectNetworkSettingsPatches,
+  getDesiredAnnotations,
+  patchSafeKey,
+  toNamespaceResource,
+} from './utils';
 
 const ALLOW_PATH = `${METADATA_ANNOTATIONS_PATH}/kubevirt.io~1allow-pod-network`;
 const DEFAULT_PATH = `${METADATA_ANNOTATIONS_PATH}/kubevirt.io~1default-network`;
@@ -165,5 +170,35 @@ describe('buildProjectNetworkSettingsPatches', () => {
       desired({ preSelectedNetwork: PROJECT_POD_NETWORK_VALUE }),
     );
     expect(patches).toEqual([]);
+  });
+});
+
+describe('toNamespaceResource', () => {
+  const namespace = {
+    apiVersion: 'v1',
+    kind: 'Namespace',
+    metadata: {
+      name: 'net-int-project',
+      resourceVersion: '12345',
+    },
+  };
+
+  it('omits resourceVersion by default (value-test patch path)', () => {
+    expect(toNamespaceResource(namespace)).toEqual({
+      apiVersion: 'v1',
+      kind: 'Namespace',
+      metadata: { name: 'net-int-project' },
+    });
+  });
+
+  it('includes resourceVersion when requested (whole-map add path)', () => {
+    expect(toNamespaceResource(namespace, { includeResourceVersion: true })).toEqual({
+      apiVersion: 'v1',
+      kind: 'Namespace',
+      metadata: {
+        name: 'net-int-project',
+        resourceVersion: '12345',
+      },
+    });
   });
 });
