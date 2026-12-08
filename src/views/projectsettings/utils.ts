@@ -6,20 +6,25 @@ import {
   PROJECT_DEFAULT_NETWORK_ANNOTATION,
   PROJECT_POD_NETWORK_VALUE,
 } from '@utils/resources/nads/constants';
+import { nadListResourceTemplate as nadListResourceTemplateUtils } from '@utils/resources/nads/resourceTemplates';
 import { getProjectNetworkSettings, ProjectNetworkSettings } from '@utils/resources/nads/selectors';
-import { getAnnotations } from '@utils/resources/shared';
+import { getAnnotations, getName } from '@utils/resources/shared';
+
+import {
+  JSON_PATCH_OP_ADD as ADD,
+  JSON_PATCH_OP_REMOVE as REMOVE,
+  JSON_PATCH_OP_REPLACE as REPLACE,
+  JSON_PATCH_OP_TEST as TEST,
+  METADATA_ANNOTATIONS_PATH,
+} from './constants';
+import { ProjectNetworkSettingsFormState } from './types';
 
 // JSON Patch paths use '/' as a segment separator (RFC 6902). Annotation keys often
 // contain '/', so escape '~' → '~0' and '/' → '~1' (e.g. kubevirt.io/allow-pod-network
 // → /metadata/annotations/kubevirt.io~1allow-pod-network).
 export const patchSafeKey = (key: string): string => key.replace(/~/g, '~0').replace(/\//g, '~1');
 
-const annotationPath = (key: string): string => `/metadata/annotations/${patchSafeKey(key)}`;
-
-export type ProjectNetworkSettingsFormState = {
-  allowPodNetwork: boolean;
-  preSelectedNetwork: string;
-};
+const annotationPath = (key: string): string => `${METADATA_ANNOTATIONS_PATH}/${patchSafeKey(key)}`;
 
 export const getDesiredAnnotations = (
   formState: ProjectNetworkSettingsFormState,
@@ -48,13 +53,12 @@ export const buildProjectNetworkSettingsPatches = (
       return [];
     }
 
-    // skip json patch test because there is no easy way to check
-    // if the annotation key does not exist
+    // skip json patch test because there is no easy way to check if the annotation key does not exist
     // using revision could lead to false possitives due to unrelated changes
     return [
       {
-        op: 'add',
-        path: '/metadata/annotations',
+        op: ADD,
+        path: METADATA_ANNOTATIONS_PATH,
         value: desired,
       },
     ];
@@ -71,12 +75,12 @@ export const buildProjectNetworkSettingsPatches = (
       if (hasAnnotation) {
         // Verify the annotation is unchanged before removing it.
         patches.push({
-          op: 'test',
+          op: TEST,
           path,
           value: currentAnnotations[key],
         });
         patches.push({
-          op: 'remove',
+          op: REMOVE,
           path,
         });
       }
@@ -90,18 +94,18 @@ export const buildProjectNetworkSettingsPatches = (
     if (hasAnnotation) {
       // Verify the annotation is unchanged before replacing it.
       patches.push({
-        op: 'test',
+        op: TEST,
         path,
         value: currentAnnotations[key],
       });
       patches.push({
-        op: 'replace',
+        op: REPLACE,
         path,
         value: desiredValue,
       });
     } else {
       patches.push({
-        op: 'add',
+        op: ADD,
         path,
         value: desiredValue,
       });
@@ -136,7 +140,19 @@ const toNamespaceResource = (namespace: K8sResourceCommon): K8sResourceCommon =>
     apiVersion: NamespaceModel.apiVersion,
     kind: NamespaceModel.kind,
     metadata: {
-      name: namespace.metadata?.name,
+      name: getName(namespace),
     },
   };
+};
+
+export const nadListResourceTemplate = {
+  ...nadListResourceTemplateUtils,
+  namespaced: true,
+};
+
+export const getPreselectedNetwork = (
+  defaultNADName: string | undefined,
+  isPodNetworkAllowed: boolean,
+) => {
+  return defaultNADName ?? (isPodNetworkAllowed ? PROJECT_POD_NETWORK_VALUE : undefined);
 };
